@@ -18,7 +18,14 @@ codesign --force --deep --sign - "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
+    # Quit a running copy first: replacing the bundle under a live process can leave it in a broken state.
+    if pgrep -x audioctl-bar >/dev/null; then
+        echo "Quitting running Audio Controller..."
+        osascript -e 'tell application id "com.personal.audiocontroller" to quit' >/dev/null 2>&1 || true
+        for _ in {1..20}; do pgrep -x audioctl-bar >/dev/null || break; sleep 0.25; done
+        pgrep -x audioctl-bar >/dev/null && pkill -x audioctl-bar || true
+    fi
     rm -rf /Applications/AudioController.app
     cp -R "$APP" /Applications/
-    echo "Installed to /Applications/AudioController.app"
+    echo "Installed to /Applications/AudioController.app (open it with: open /Applications/AudioController.app)"
 fi

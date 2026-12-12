@@ -9,6 +9,8 @@ A running log of decisions, findings and lessons that are not obvious from the c
 
 ## Findings
 
+- **2026-12-11**: Call boost was requested because macOS ducks other audio when a call app (WhatsApp) uses the mic and the call gets louder. Unknown: whether the system's ducking is applied before or after our tap gain, so boosting may not fully compensate. Test with a real call. Avoiding Bluetooth call mode (set Input to the MacBook mic, keep headphones as Output) is a separate fix that works without the app changes.
+
 - The user's default output is **eqMac**, a virtual audio driver ("External Headphones (eqMac)"). Per-app taps use it as their main sub-device, so audio also passes through eqMac's own processing. Not yet tested with taps.
 - `list_audio_apps()` returns every process Core Audio knows about, including daemons (`CoreSpeech`, `audiomxd`, `assistantd`, ...). The UI filters to apps with `running_output`, plus apps that already have a gain applied.
 - `AudioHardwareService`'s `VirtualMainVolume` (`'vmvc'`) is not exported by the `objc2-core-audio` bindings, so it is defined by hand in `prop.rs`.
@@ -27,6 +29,7 @@ A running log of decisions, findings and lessons that are not obvious from the c
 
 ## Open items
 
+- Test call boost with a real WhatsApp call (does the boost undo the ducking? is 1.5× enough?).
 - Test per-app volume end to end with real audio and the System Audio Recording permission.
 - Test media keys, hotkeys and device hot-plug updates.
 - Decide whether to refresh the menu while it is open, and whether mute/media clicks should close it.

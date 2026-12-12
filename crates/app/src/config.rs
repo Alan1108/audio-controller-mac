@@ -36,12 +36,46 @@ pub struct FavoritesConfig {
     pub outputs: Vec<String>,
 }
 
+/// While a call app is using the microphone, macOS lowers ("ducks") other audio. Call boost
+/// raises the volume of the other playing apps to compensate, and restores it afterwards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CallBoostConfig {
+    pub enabled: bool,
+    /// Multiplier applied on top of each app's own gain (1.0..=1.5).
+    pub boost: f32,
+    /// Bundle ids (helper processes included) that count as call apps.
+    pub apps: Vec<String>,
+}
+
+impl Default for CallBoostConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            boost: 1.5,
+            apps: [
+                "net.whatsapp.WhatsApp",
+                "com.apple.FaceTime",
+                "us.zoom.xos",
+                "com.microsoft.teams2",
+                "com.tinyspeck.slackmacgap",
+                "com.hnc.Discord",
+                "com.skype.skype",
+                "Cisco-Systems.Spark",
+            ]
+            .map(String::from)
+            .to_vec(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub volume_step: f32,
     pub hotkeys: HotkeysConfig,
     pub favorites: FavoritesConfig,
+    pub call_boost: CallBoostConfig,
     /// bundle id -> gain
     pub app_volumes: BTreeMap<String, f32>,
 }
@@ -52,6 +86,7 @@ impl Default for Config {
             volume_step: 0.0625,
             hotkeys: HotkeysConfig::default(),
             favorites: FavoritesConfig::default(),
+            call_boost: CallBoostConfig::default(),
             app_volumes: BTreeMap::new(),
         }
     }
@@ -75,6 +110,13 @@ cycle_output = "Ctrl+Alt+O"
 # Output devices (by name) used by the cycle-output hotkey.
 [favorites]
 outputs = []
+
+# While one of these apps is using the microphone (a call), macOS lowers other audio.
+# Call boost raises the other playing apps by `boost` (max 1.5) and restores them afterwards.
+[call_boost]
+enabled = true
+boost = 1.5
+apps = ["net.whatsapp.WhatsApp", "com.apple.FaceTime", "us.zoom.xos", "com.microsoft.teams2", "com.tinyspeck.slackmacgap", "com.hnc.Discord", "com.skype.skype", "Cisco-Systems.Spark"]
 
 # Per-app gain, keyed by bundle id, e.g. "com.spotify.client" = 0.5
 [app_volumes]

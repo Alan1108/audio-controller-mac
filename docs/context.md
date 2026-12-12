@@ -36,6 +36,7 @@ crates/app/          menu bar app, binary `audioctl-bar`
 assets/              logo sources (icon.svg, menubar.svg, banner.html)
 bundle/              Info.plist, AppIcon.icns
 scripts/bundle.sh    build + wrap in AudioController.app + ad-hoc codesign (--install)
+scripts/make-dmg.sh  package the app as target/AudioController-<version>.dmg
 docs/banner.png      README banner
 ```
 
@@ -58,6 +59,7 @@ cargo run -p audio-core --example probe -- list
 - **The app must run as a `.app` bundle.** The System Audio Recording permission reads `NSAudioCaptureUsageDescription` from `Info.plist`. A bare binary works for everything except per-app volume.
 - **Global hotkeys use Carbon `RegisterEventHotKey`** (via the `global-hotkey` crate), so they need no Accessibility permission. Media keys do.
 - **The menu bar icon is a fixed template image**, dimmed while muted. It does not change with volume level.
+- **Call boost**: a call is detected when a configured call app's process reports `IsRunningInput` (the listener watches it). While active, every other app that is outputting audio gets `own gain × boost` (max 1.5), via the same taps. The slider shows the user's own gain, never the boosted value; `config.app_volumes` stores the user's gain.
 - **App settings are saved to disk when the menu closes and on quit**, not on every slider move.
 
 ## Permissions
@@ -70,7 +72,7 @@ cargo run -p audio-core --example probe -- list
 
 ## Status
 
-Implemented and compiling; unit tests pass (pure logic only). Verified on real hardware: device listing, the menu opening with the expected content, the app list filter, app startup. **Not verified end to end:** per-app taps with real audio, media keys, hotkeys, live device plug/unplug updates, Launch at Login.
+Implemented and compiling; unit tests pass (pure logic only). Verified on real hardware: device listing, the menu opening with the expected content, the app list filter, app startup. **Not verified end to end:** call boost (needs a real call), per-app taps with real audio, media keys, hotkeys, live device plug/unplug updates, Launch at Login.
 
 Known gaps:
 - The menu is not refreshed while it is open (it rebuilds on the next open).

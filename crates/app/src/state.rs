@@ -4,10 +4,11 @@ use crate::hotkeys::{Action, Hotkeys};
 use crate::status_item::StatusItem;
 use audio_core::listener::{Event, Subscription};
 use audio_core::process::AudioApp;
+use crate::config::CallBoostConfig;
 use audio_core::tap::AppVolumeController;
 use audio_core::Scope;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 pub const MAX_APP_GAIN: f32 = 1.5;
@@ -48,6 +49,21 @@ pub fn is_gain_muted(gain: f32) -> bool {
     gain <= 0.001
 }
 
+/// True if `bundle` is one of the configured call apps (or a helper under one).
+pub fn is_call_app(bundle: &str, call_apps: &[String]) -> bool {
+    call_apps.iter().any(|c| bundle == c || bundle.strip_prefix(c.as_str()).is_some_and(|r| r.starts_with('.')))
+}
+
+/// A call is in progress when a call app is capturing audio (microphone in use).
+pub fn call_in_progress(apps: &[AudioApp], call_apps: &[String]) -> bool {
+    apps.iter().any(|a| a.running_input && is_call_app(&a.bundle_id, call_apps))
+}
+
+/// The app's own gain scaled by the call boost, clamped to the supported range. A muted app stays muted.
+pub fn boosted_gain(base: f32, boost: f32) -> f32 {
+    (base * boost.clamp(1.0, MAX_APP_GAIN)).clamp(0.0, MAX_APP_GAIN)
+}
+
 // ---------- event queue (listener thread -> main thread) ----------
 
 static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
@@ -77,8 +93,10 @@ pub struct AppState {
     pub login_error: Option<String>,
     /// Gain to restore when un-muting an app.
     pub premute: HashMap<String, f32>,
-    /// Bundle ids whose saved gain we already tried to apply.
-    pub applied: HashSet<String>,
+    /// Last gain we tried to apply per bundle id (so a failing target is not retried on every refresh).
+    pub applied: HashMap<String, f32>,
+    /// A call app is using the microphone and call boost is enabled.
+    pub call_active: bool,
     pub media_prompted: bool,
     pub status: Option<StatusItem>,
     pub hotkeys: Option<Hotkeys>,
@@ -112,7 +130,8 @@ impl AppState {
             app_error: None,
             login_error: None,
             premute: HashMap::new(),
-            applied: HashSet::new(),
+            applied: HashMap::new(),
+            call_active: false,
             media_prompted: false,
             status: None,
             hotkeys: None,
@@ -142,10 +161,13 @@ impl AppState {
         }
     }
 
-    /// Re-list audio apps, drop dead taps, and apply saved gains to newly seen apps.
+    /// Re-list audio apps, drop dead taps, and bring every listed app to its desired gain
+    /// (saved gain, boosted while a call is active).
     pub fn refresh_apps(&mut self) {
         match audio_core::process::list_audio_apps() {
             Ok(apps) => {
+                let cb: &CallBoostConfig = &self.config.call_boost;
+                self.call_active = cb.enabled && call_in_progress(&apps, &cb.apps);
                 let ctl = &self.ctl;
                 let mut apps = visible_apps(apps, |b| (ctl.gain(b) - 1.0).abs() > 0.001);
                 apps.sort_by(|a, b| a.bundle_id.cmp(&b.bundle_id));
@@ -154,31 +176,48 @@ impl AppState {
             Err(e) => {
                 log::warn!("list_audio_apps failed: {e}");
                 self.apps.clear();
+                self.call_active = false;
             }
         }
         let alive: Vec<String> = self.apps.iter().map(|a| a.bundle_id.clone()).collect();
         self.ctl.retain_alive(&alive);
-        self.applied.retain(|b| alive.contains(b));
+        self.applied.retain(|b, _| alive.contains(b));
         let todo: Vec<(String, Vec<u32>, f32)> = self
             .apps
             .iter()
-            .filter(|a| !self.applied.contains(&a.bundle_id))
             .filter_map(|a| {
-                let g = *self.config.app_volumes.get(&a.bundle_id)?;
-                ((g - 1.0).abs() > 0.001).then(|| (a.bundle_id.clone(), a.process_objects.clone(), g))
+                let desired = self.desired_gain(a);
+                let unchanged = (desired - self.ctl.gain(&a.bundle_id)).abs() < 0.001;
+                let already_tried = self.applied.get(&a.bundle_id).is_some_and(|g| (g - desired).abs() < 0.001);
+                (!unchanged && !already_tried).then(|| (a.bundle_id.clone(), a.process_objects.clone(), desired))
             })
             .collect();
         for (bundle, objs, gain) in todo {
-            self.applied.insert(bundle.clone());
+            self.applied.insert(bundle.clone(), gain);
             if let Err(e) = self.ctl.set_gain(&bundle, &objs, gain.clamp(0.0, MAX_APP_GAIN)) {
-                log::warn!("apply saved gain for {bundle} failed: {e}");
+                log::warn!("apply gain for {bundle} failed: {e}");
                 self.app_error = Some(e.to_string());
             }
         }
     }
 
+    /// The gain actually applied to `app` for a given user gain: boosted while a call is active,
+    /// except for the call apps themselves and apps that are not playing.
+    fn gain_for(&self, app: &AudioApp, base: f32) -> f32 {
+        if self.call_active && app.running_output && !is_call_app(&app.bundle_id, &self.config.call_boost.apps) {
+            boosted_gain(base, self.config.call_boost.boost)
+        } else {
+            base
+        }
+    }
+
+    fn desired_gain(&self, app: &AudioApp) -> f32 {
+        self.gain_for(app, self.app_gain(&app.bundle_id))
+    }
+
+    /// The user's own gain for an app (what the slider shows), without any call boost.
     pub fn app_gain(&self, bundle: &str) -> f32 {
-        self.ctl.gain(bundle)
+        self.config.app_volumes.get(bundle).copied().unwrap_or(1.0)
     }
 
     /// Set an app's gain (menu index into `apps`), persist in memory (saved on menu close/quit).
@@ -186,7 +225,8 @@ impl AppState {
         let Some(app) = self.apps.get(idx) else { return };
         let (bundle, objs) = (app.bundle_id.clone(), app.process_objects.clone());
         let gain = gain.clamp(0.0, MAX_APP_GAIN);
-        match self.ctl.set_gain(&bundle, &objs, gain) {
+        let effective = self.gain_for(app, gain);
+        match self.ctl.set_gain(&bundle, &objs, effective) {
             Ok(()) => {
                 self.app_error = None;
                 if (gain - 1.0).abs() < 0.001 {
@@ -194,7 +234,7 @@ impl AppState {
                 } else {
                     self.config.app_volumes.insert(bundle.clone(), gain);
                 }
-                self.applied.insert(bundle);
+                self.applied.insert(bundle, effective);
             }
             Err(e) => {
                 log::warn!("set_gain({bundle}, {gain}) failed: {e}");
@@ -207,7 +247,7 @@ impl AppState {
     pub fn toggle_app_mute(&mut self, idx: usize) -> bool {
         let Some(app) = self.apps.get(idx) else { return false };
         let bundle = app.bundle_id.clone();
-        let cur = self.ctl.gain(&bundle);
+        let cur = self.app_gain(&bundle);
         if is_gain_muted(cur) {
             let restore = self.premute.remove(&bundle).filter(|g| !is_gain_muted(*g)).unwrap_or(1.0);
             self.set_app_gain(idx, restore);
@@ -215,7 +255,7 @@ impl AppState {
             self.premute.insert(bundle.clone(), cur);
             self.set_app_gain(idx, 0.0);
         }
-        is_gain_muted(self.ctl.gain(&bundle))
+        is_gain_muted(self.app_gain(&bundle))
     }
 
     pub fn handle_event(&mut self, e: Event) {
@@ -360,7 +400,7 @@ mod visible_apps_tests {
     use super::*;
 
     fn app(id: &str, running: bool) -> AudioApp {
-        AudioApp { bundle_id: id.into(), pid: 1, process_objects: vec![1], running_output: running }
+        AudioApp { bundle_id: id.into(), pid: 1, process_objects: vec![1], running_output: running, running_input: false }
     }
 
     #[test]
@@ -373,5 +413,44 @@ mod visible_apps_tests {
         let out = visible_apps(apps, |b| b == "com.apple.Music");
         let ids: Vec<_> = out.iter().map(|a| a.bundle_id.as_str()).collect();
         assert_eq!(ids, ["com.spotify.client", "com.apple.Music"]);
+    }
+}
+
+#[cfg(test)]
+mod call_boost_tests {
+    use super::*;
+
+    fn apps() -> Vec<String> {
+        vec!["net.whatsapp.WhatsApp".into(), "us.zoom.xos".into()]
+    }
+
+    fn app(id: &str, input: bool) -> AudioApp {
+        AudioApp { bundle_id: id.into(), pid: 1, process_objects: vec![1], running_output: true, running_input: input }
+    }
+
+    #[test]
+    fn matches_call_apps_and_their_helpers_only() {
+        assert!(is_call_app("net.whatsapp.WhatsApp", &apps()));
+        assert!(is_call_app("net.whatsapp.WhatsApp.helper", &apps()));
+        assert!(!is_call_app("net.whatsapp.WhatsAppX", &apps()));
+        assert!(!is_call_app("com.spotify.client", &apps()));
+    }
+
+    #[test]
+    fn call_needs_a_call_app_capturing_audio() {
+        assert!(call_in_progress(&[app("net.whatsapp.WhatsApp", true)], &apps()));
+        assert!(!call_in_progress(&[app("net.whatsapp.WhatsApp", false)], &apps()));
+        // A non-call app using the mic (dictation, a recorder) is not a call.
+        assert!(!call_in_progress(&[app("com.apple.VoiceMemos", true)], &apps()));
+    }
+
+    #[test]
+    fn boost_scales_and_clamps() {
+        assert_eq!(boosted_gain(1.0, 1.5), 1.5);
+        assert!((boosted_gain(0.6, 1.5) - 0.9).abs() < 1e-6);
+        assert_eq!(boosted_gain(1.4, 1.5), MAX_APP_GAIN);
+        assert_eq!(boosted_gain(0.0, 1.5), 0.0);
+        assert_eq!(boosted_gain(1.0, 9.0), MAX_APP_GAIN);
+        assert_eq!(boosted_gain(1.0, 0.2), 1.0);
     }
 }

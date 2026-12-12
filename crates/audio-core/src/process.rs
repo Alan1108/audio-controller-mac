@@ -14,7 +14,12 @@ pub struct AudioApp {
     pub process_objects: Vec<u32>,
     /// True if currently outputting audio.
     pub running_output: bool,
+    /// True if currently capturing audio (microphone in use), e.g. during a call.
+    pub running_input: bool,
 }
+
+/// `(process object id, pid, bundle id, running_output, running_input)`
+pub type RawProcess = (u32, i32, String, bool, bool);
 
 /// All processes Core Audio knows about that have/ had audio output, grouped per app.
 pub fn list_audio_apps() -> Result<Vec<AudioApp>> {
@@ -28,7 +33,8 @@ pub fn list_audio_apps() -> Result<Vec<AudioApp>> {
         }
         let bundle = prop::get_string(o, addr(kAudioProcessPropertyBundleID, SCOPE_GLOBAL, 0)).unwrap_or_default();
         let running = prop::get::<u32>(o, addr(kAudioProcessPropertyIsRunningOutput, SCOPE_GLOBAL, 0)).map(|v| v != 0).unwrap_or(false);
-        procs.push((o, pid, bundle, running));
+        let capturing = prop::get::<u32>(o, addr(kAudioProcessPropertyIsRunningInput, SCOPE_GLOBAL, 0)).map(|v| v != 0).unwrap_or(false);
+        procs.push((o, pid, bundle, running, capturing));
     }
     Ok(group_processes(procs))
 }
@@ -52,9 +58,9 @@ fn group_id(bundle: &str, safari_present: bool) -> String {
 /// Group `(object_id, pid, bundle_id, running_output)` tuples into apps. Empty bundle ids are skipped.
 /// The group's pid is that of the member whose bundle id equals the group id, else the member with
 /// the shortest bundle id, else the first. Sorted: running_output first, then bundle id.
-pub fn group_processes(procs: Vec<(u32, i32, String, bool)>) -> Vec<AudioApp> {
+pub fn group_processes(procs: Vec<RawProcess>) -> Vec<AudioApp> {
     let safari = procs.iter().any(|p| p.2 == "com.apple.Safari");
-    let mut groups: BTreeMap<String, Vec<(u32, i32, String, bool)>> = BTreeMap::new();
+    let mut groups: BTreeMap<String, Vec<RawProcess>> = BTreeMap::new();
     for p in procs.into_iter().filter(|p| !p.2.is_empty()) {
         groups.entry(group_id(&p.2, safari)).or_default().push(p);
     }
@@ -70,6 +76,7 @@ pub fn group_processes(procs: Vec<(u32, i32, String, bool)>) -> Vec<AudioApp> {
                 pid: main.1,
                 process_objects: members.iter().map(|m| m.0).collect(),
                 running_output: members.iter().any(|m| m.3),
+                running_input: members.iter().any(|m| m.4),
                 bundle_id: id,
             }
         })
@@ -81,8 +88,8 @@ pub fn group_processes(procs: Vec<(u32, i32, String, bool)>) -> Vec<AudioApp> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn t(o: u32, p: i32, b: &str, r: bool) -> (u32, i32, String, bool) {
-        (o, p, b.to_string(), r)
+    fn t(o: u32, p: i32, b: &str, r: bool) -> RawProcess {
+        (o, p, b.to_string(), r, false)
     }
 
     #[test]
@@ -101,6 +108,16 @@ mod tests {
         assert_eq!(apps[0].pid, 11);
         assert_eq!(apps[0].process_objects, vec![1, 2]);
         assert_eq!(apps[1].process_objects, vec![5, 6]);
+    }
+
+    #[test]
+    fn input_flag_is_any_member() {
+        let apps = group_processes(vec![
+            (1, 10, "net.whatsapp.WhatsApp".into(), false, false),
+            (2, 11, "net.whatsapp.WhatsApp.helper.Audio".into(), true, true),
+        ]);
+        assert_eq!(apps.len(), 1);
+        assert!(apps[0].running_input && apps[0].running_output);
     }
 
     #[test]

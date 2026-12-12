@@ -314,6 +314,9 @@ fn add_apps_section(mtm: MainThreadMarker, menu: &NSMenu, h: &Handler) {
     })
     .unwrap_or_default();
 
+    if state::with(|s| s.call_active).unwrap_or(false) {
+        menu.addItem(&disabled(mtm, "Call active: boosting other apps"));
+    }
     if apps.is_empty() {
         menu.addItem(&disabled(mtm, "No apps playing audio"));
     }

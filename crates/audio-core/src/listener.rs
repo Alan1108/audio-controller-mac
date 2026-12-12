@@ -114,7 +114,7 @@ impl Shared {
         }
     }
 
-    /// Keep a running-output listener on every current process object.
+    /// Keep running-output and running-input listeners on every current process object.
     fn sync_processes(self: &Arc<Self>) {
         let list: Vec<u32> = prop::get_vec(SYSTEM_OBJECT, addr(kAudioHardwarePropertyProcessObjectList, SCOPE_GLOBAL, 0)).unwrap_or_default();
         self.remove_where(|r| r.tag == Tag::Process && !list.contains(&r.key));
@@ -122,6 +122,8 @@ impl Shared {
             let have = self.regs.lock().unwrap().iter().any(|r| r.tag == Tag::Process && r.key == p);
             if !have {
                 self.add(p, addr(kAudioProcessPropertyIsRunningOutput, SCOPE_GLOBAL, 0), Tag::Process, p, |s| s.emit(Event::ProcessesChanged));
+                // Microphone use starting/stopping is how a call is detected.
+                self.add(p, addr(kAudioProcessPropertyIsRunningInput, SCOPE_GLOBAL, 0), Tag::Process, p, |s| s.emit(Event::ProcessesChanged));
             }
         }
     }

@@ -27,6 +27,14 @@ scripts/bundle.sh --install     # builds, creates AudioController.app, ad-hoc si
 open /Applications/AudioController.app
 ```
 
+### Disk image (.dmg)
+
+```sh
+scripts/make-dmg.sh      # writes target/AudioController-<version>.dmg
+```
+
+Open the DMG and drag **Audio Controller** onto the Applications shortcut. The app is only ad-hoc signed, not notarized, so on another Mac Gatekeeper will refuse to open it at first: right-click the app, choose **Open**, and confirm (or allow it under System Settings → Privacy & Security). `hdiutil` prints a deprecation warning while building; it still works.
+
 Without `--install`, the script leaves the app at `target/AudioController.app`, and you can run `open target/AudioController.app`.
 
 The app must run **as a `.app` bundle**. The "System Audio Recording" permission that per-app volume needs is only requested for bundled apps, because it reads `NSAudioCaptureUsageDescription` from `bundle/Info.plist`. Running the bare binary with `cargo run` works for everything else, but per-app volume will not get permission.
@@ -55,6 +63,7 @@ Click the speaker icon in the menu bar:
 
 - **Output / Input**: the slider and mute button control the current device. Click a device to make it the default.
 - **Apps**: only apps that are playing audio right now (or that already have a volume change applied), each with a 0–150% slider and a mute button. Settings are remembered per app (by bundle id) and reapplied when the app comes back.
+- **Call boost**: when a call app (WhatsApp, FaceTime, Zoom, Teams, Slack, Discord, Skype, Webex by default) is using the microphone, macOS lowers all other audio. The app then raises the other playing apps by up to 1.5× on top of their own slider, shows "Call active: boosting other apps" in the Apps section, and restores them when the call ends. Boosted apps go through a tap, so it needs the System Audio Recording permission. This is experimental: it has not been tested with a real call, and the system's ducking may be applied after the boost.
 - **Media**: ⏮ ⏯ ⏭.
 - **Open Config…**, **Launch at Login**, **Quit**.
 
@@ -86,6 +95,11 @@ cycle_output = "Ctrl+Alt+O"
 
 [favorites]
 outputs = ["MacBook Pro Speakers", "AirPods Pro"]   # device names used by cycle_output
+
+[call_boost]
+enabled = true
+boost = 1.5                                          # 1.0 to 1.5
+apps = ["net.whatsapp.WhatsApp", "us.zoom.xos"]      # bundle ids that count as call apps
 
 [app_volumes]                                        # written by the app
 "com.spotify.client" = 0.6
@@ -119,6 +133,7 @@ bundle/AppIcon.icns App icon, generated from assets/icon.svg
 assets/             Logo sources: icon.svg, menubar.svg (template icon), banner.html (README banner)
 docs/banner.png     README banner, rendered from assets/banner.html
 scripts/bundle.sh   Builds and signs AudioController.app
+scripts/make-dmg.sh Packages it as target/AudioController-<version>.dmg
 ```
 
 The menu bar icon is `crates/app/assets/menubar.png`, a 40×40 black-on-transparent template image that macOS tints for light and dark menu bars. It is dimmed while the output is muted.

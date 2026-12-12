@@ -8,6 +8,8 @@ pub enum AudioError {
     DeviceNotFound(String),
     #[error("property not supported")]
     Unsupported,
+    #[error("System Audio Recording permission denied or process taps unsupported")]
+    PermissionDenied,
 }
 
 pub type Result<T> = std::result::Result<T, AudioError>;
@@ -24,4 +26,11 @@ pub(crate) fn check(status: i32) -> Result<()> {
         status.to_string()
     };
     Err(AudioError::Os(status, code))
+}
+
+impl AudioError {
+    /// True if this error looks like the System Audio Recording permission was denied.
+    pub fn is_permission_denied(&self) -> bool {
+        matches!(self, AudioError::PermissionDenied)
+    }
 }

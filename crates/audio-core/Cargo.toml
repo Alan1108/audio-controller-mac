@@ -5,8 +5,11 @@ edition.workspace = true
 
 [dependencies]
 objc2.workspace = true
-objc2-core-audio = { workspace = true, features = ["AudioHardware", "AudioHardwareDeprecated", "block2"] }
+objc2-core-audio = { workspace = true, features = ["AudioHardware", "AudioHardwareDeprecated", "block2", "dispatch2"] }
 objc2-core-audio-types.workspace = true
 objc2-core-foundation = { workspace = true, features = ["CFString", "CFBase"] }
 thiserror.workspace = true
 log.workspace = true
+block2.workspace = true
+dispatch2 = "0.3"
+objc2-foundation.workspace = true

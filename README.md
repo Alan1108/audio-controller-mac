@@ -33,7 +33,7 @@ open /Applications/AudioController.app
 scripts/make-dmg.sh      # writes target/AudioController-<version>.dmg
 ```
 
-Open the DMG and drag **Audio Controller** onto the Applications shortcut. The app is only ad-hoc signed, not notarized, so on another Mac Gatekeeper will refuse to open it at first: right-click the app, choose **Open**, and confirm (or allow it under System Settings → Privacy & Security). `hdiutil` prints a deprecation warning while building; it still works.
+The window has a themed background with an arrow from the app to the Applications shortcut. The layout is set through Finder, so run the script from a logged-in desktop session; macOS may ask once to let your terminal control Finder. Open the DMG and drag **Audio Controller** onto the Applications shortcut. The app is only ad-hoc signed, not notarized, so on another Mac Gatekeeper will refuse to open it at first: right-click the app, choose **Open**, and confirm (or allow it under System Settings → Privacy & Security). `hdiutil` prints a deprecation warning while building; it still works.
 
 Without `--install`, the script leaves the app at `target/AudioController.app`, and you can run `open target/AudioController.app`.
 
@@ -130,7 +130,7 @@ crates/
   app/          Menu bar app (binary: audioctl-bar), config and hotkeys
 bundle/Info.plist   LSUIElement (no Dock icon) and the audio capture usage string
 bundle/AppIcon.icns App icon, generated from assets/icon.svg
-assets/             Logo sources: icon.svg, menubar.svg (template icon), banner.html (README banner)
+assets/             Logo sources: icon.svg, menubar.svg (template icon), banner.html (README banner), dmg-background.html (+ rendered .png/@2x.png for the DMG window)
 docs/banner.png     README banner, rendered from assets/banner.html
 scripts/bundle.sh   Builds and signs AudioController.app
 scripts/make-dmg.sh Packages it as target/AudioController-<version>.dmg

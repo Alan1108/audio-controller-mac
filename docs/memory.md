@@ -18,6 +18,8 @@ A running log of decisions, findings and lessons that are not obvious from the c
 - `SMAppService` (Launch at Login) is called through `msg_send!` with the framework linked directly, because no `objc2-service-management` crate was available.
 - Logo assets are rendered with headless Chrome (`--screenshot`, `--default-background-color=00000000` for transparency, `--virtual-time-budget` so the web font loads). No `rsvg-convert` or ImageMagick on this machine. `.icns` is built with `sips` + `iconutil`.
 
+- DMG window styling is done with Finder AppleScript (no `create-dmg`/`dmgbuild` installed): background as a 1x+2x multi-resolution TIFF from `tiffutil -cathidpicheck`, window content 660x400, icons at (165,190) and (495,190). Finder deletes `.VolumeIcon.icns` if it is present while the window is scripted, so the volume icon is copied afterwards. `hdiutil` prints deprecation warnings (it still works). Icon labels follow the system appearance (black in light mode, white in dark mode), so the background is a mid-tone purple that keeps both readable.
+
 ## Incidents
 
 - **2026-12-11**: The user reported the menu opening and closing instantly on every click after the logo change. It could not be reproduced: programmatic clicks on the bare binary and on the bundled app both stayed open, even with the icon updated every 100 ms. The user reinstalled and it worked. Suspected cause: a stale copy of the app was running when `--install` replaced the bundle. `bundle.sh --install` now quits a running copy first.

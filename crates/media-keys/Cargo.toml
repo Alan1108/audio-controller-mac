@@ -1,0 +1,11 @@
+[package]
+name = "media-keys"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit.workspace = true
+objc2-core-graphics.workspace = true
+log.workspace = true

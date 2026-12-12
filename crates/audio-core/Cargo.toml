@@ -1,0 +1,12 @@
+[package]
+name = "audio-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+objc2.workspace = true
+objc2-core-audio = { workspace = true, features = ["AudioHardware", "AudioHardwareDeprecated", "block2"] }
+objc2-core-audio-types.workspace = true
+objc2-core-foundation = { workspace = true, features = ["CFString", "CFBase"] }
+thiserror.workspace = true
+log.workspace = true

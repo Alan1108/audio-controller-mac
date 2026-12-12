@@ -1,0 +1,21 @@
+[package]
+name = "audioctl-bar"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "audioctl-bar"
+path = "src/main.rs"
+
+[dependencies]
+audio-core.workspace = true
+media-keys.workspace = true
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit.workspace = true
+block2.workspace = true
+serde.workspace = true
+toml.workspace = true
+dirs.workspace = true
+global-hotkey.workspace = true
+log.workspace = true

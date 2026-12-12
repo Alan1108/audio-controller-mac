@@ -145,7 +145,9 @@ impl AppState {
     /// Re-list audio apps, drop dead taps, and apply saved gains to newly seen apps.
     pub fn refresh_apps(&mut self) {
         match audio_core::process::list_audio_apps() {
-            Ok(mut apps) => {
+            Ok(apps) => {
+                let ctl = &self.ctl;
+                let mut apps = visible_apps(apps, |b| (ctl.gain(b) - 1.0).abs() > 0.001);
                 apps.sort_by(|a, b| a.bundle_id.cmp(&b.bundle_id));
                 self.apps = apps;
             }
@@ -341,5 +343,35 @@ mod tests {
         assert!((slider_to_gain(60.0) - 0.6).abs() < 1e-6);
         assert_eq!(gain_to_slider(1.5), 150.0);
         assert!(is_gain_muted(0.0));
+    }
+}
+
+/// Only list apps that are actually playing audio right now, plus apps that already have a
+/// volume change applied (so it can still be reset while paused). Core Audio also reports
+/// every daemon that ever opened an audio session (CoreSpeech, audiomxd, ...), which we hide.
+pub fn visible_apps(apps: Vec<AudioApp>, is_controlled: impl Fn(&str) -> bool) -> Vec<AudioApp> {
+    apps.into_iter()
+        .filter(|a| a.running_output || is_controlled(&a.bundle_id))
+        .collect()
+}
+
+#[cfg(test)]
+mod visible_apps_tests {
+    use super::*;
+
+    fn app(id: &str, running: bool) -> AudioApp {
+        AudioApp { bundle_id: id.into(), pid: 1, process_objects: vec![1], running_output: running }
+    }
+
+    #[test]
+    fn hides_idle_daemons_but_keeps_playing_and_controlled() {
+        let apps = vec![
+            app("com.apple.audiomxd", false),
+            app("com.spotify.client", true),
+            app("com.apple.Music", false),
+        ];
+        let out = visible_apps(apps, |b| b == "com.apple.Music");
+        let ids: Vec<_> = out.iter().map(|a| a.bundle_id.as_str()).collect();
+        assert_eq!(ids, ["com.spotify.client", "com.apple.Music"]);
     }
 }

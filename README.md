@@ -50,7 +50,7 @@ Because the app is ad-hoc signed, macOS may ask for the permissions again after 
 Click the speaker icon in the menu bar:
 
 - **Output / Input**: the slider and mute button control the current device. Click a device to make it the default.
-- **Apps**: apps currently producing audio, each with a 0–150% slider and a mute button. Settings are remembered per app (by bundle id) and reapplied when the app comes back.
+- **Apps**: only apps that are playing audio right now (or that already have a volume change applied), each with a 0–150% slider and a mute button. Settings are remembered per app (by bundle id) and reapplied when the app comes back.
 - **Media**: ⏮ ⏯ ⏭.
 - **Open Config…**, **Launch at Login**, **Quit**.
 

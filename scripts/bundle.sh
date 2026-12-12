@@ -11,6 +11,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/audioctl-bar "$APP/Contents/MacOS/audioctl-bar"
 cp bundle/Info.plist "$APP/Contents/Info.plist"
+cp bundle/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Ad-hoc signature: enough for local use and for macOS to remember TCC permissions.
 codesign --force --deep --sign - "$APP"

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/banner.png" alt="Audio Controller" width="100%">
+</p>
+
 # Audio Controller for macOS
 
 A menu bar audio utility written in Rust with native AppKit (`objc2`). It sits in the menu bar and gives you:
@@ -111,8 +115,13 @@ crates/
   media-keys/   Synthetic media key events
   app/          Menu bar app (binary: audioctl-bar), config and hotkeys
 bundle/Info.plist   LSUIElement (no Dock icon) and the audio capture usage string
+bundle/AppIcon.icns App icon, generated from assets/icon.svg
+assets/             Logo sources: icon.svg, menubar.svg (template icon), banner.html (README banner)
+docs/banner.png     README banner, rendered from assets/banner.html
 scripts/bundle.sh   Builds and signs AudioController.app
 ```
+
+The menu bar icon is `crates/app/assets/menubar.png`, a 40×40 black-on-transparent template image that macOS tints for light and dark menu bars. It is dimmed while the output is muted.
 
 ## Development
 
